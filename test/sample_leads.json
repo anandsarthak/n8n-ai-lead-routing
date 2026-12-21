@@ -1,0 +1,8 @@
+[
+  {"case": "hot", "payload": {"name": "Dana Whitfield", "email": "dana.whitfield@harborfreightlogistics.com", "company": "Harbor Freight Logistics", "job_title": "VP Operations", "company_size": "201-1000", "budget": "20k+", "timeline": "asap", "message": "We need Power BI dashboards on top of our TMS and a nightly data pipeline. Our reporting is all Excel today.", "utm_source": "google-ads"}},
+  {"case": "warm", "payload": {"name": "Raj Mehta", "email": "raj@brightlanedental.com", "company": "Brightlane Dental", "job_title": "Practice Manager", "company_size": "11-50", "budget": "1k-5k", "timeline": "next-quarter", "message": "Looking for help automating our monthly reporting from our practice software."}},
+  {"case": "nurture", "payload": {"name": "Alex Kim", "email": "alexkim2003@gmail.com", "company": "State University", "job_title": "Student", "company_size": "1-10", "budget": "under-1k", "timeline": "exploring", "message": "I am a student working on a thesis about BI tools, can you help?"}},
+  {"case": "invalid", "payload": {"name": "Test", "email": "not-an-email", "message": "hello there friend"}},
+  {"case": "bot", "payload": {"name": "Buy Now", "email": "promo@mailinator.com", "website_hp": "http://spam.example", "message": "Cheap SEO services and backlinks for your site"}},
+  {"case": "ai-down", "payload": {"name": "Morgan Lee", "email": "morgan@aifail-co.com", "company": "Cobalt Retail", "job_title": "Head of Finance", "company_size": "51-200", "budget": "5k-20k", "timeline": "this-month", "message": "Need a cash-flow dashboard and automated month-end reporting."}}
+]

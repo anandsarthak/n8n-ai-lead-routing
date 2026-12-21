@@ -1,0 +1,641 @@
+{
+  "name": "Inbound Lead \u2192 AI Qualification \u2192 HubSpot + Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "28569b8e-9aa3-10b4-768a-97f5346d0fd5",
+      "name": "Lead Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "2ff80e91-59b5-1770-4ce4-3f0f74e6e247"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5a4ce3be-213b-689c-91ed-fdc0d7a2ea10",
+              "name": "openaiBaseUrl",
+              "value": "https://api.openai.com/v1",
+              "type": "string"
+            },
+            {
+              "id": "3ead31cb-a1d0-aa2f-e32a-621a0f9671cc",
+              "name": "openaiModel",
+              "value": "gpt-4o-mini",
+              "type": "string"
+            },
+            {
+              "id": "b9765819-d6e7-f408-cdc2-1752a874610b",
+              "name": "hubspotBaseUrl",
+              "value": "https://api.hubapi.com",
+              "type": "string"
+            },
+            {
+              "id": "765c84ee-cfd4-2d40-9ab5-51fbcfd0d783",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/ME/PLEASE",
+              "type": "string"
+            },
+            {
+              "id": "a0f8182d-7abc-62f8-638e-b79e42d78e4c",
+              "name": "slackReviewWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/ME/TOO",
+              "type": "string"
+            },
+            {
+              "id": "deed8d20-1ccc-1ba9-1e14-8a05d4c0706a",
+              "name": "hubspotNurtureListId",
+              "value": "123",
+              "type": "string"
+            },
+            {
+              "id": "3c491078-787c-a917-2af8-3aa2a77132a4",
+              "name": "hubspotOwnerId",
+              "value": "45678901",
+              "type": "string"
+            },
+            {
+              "id": "427bfaba-dfd5-6ed0-4aa6-ff88c726ff28",
+              "name": "hotThreshold",
+              "value": 75,
+              "type": "number"
+            },
+            {
+              "id": "37c68a42-c1b3-252f-3cc4-149e44ad47c8",
+              "name": "warmThreshold",
+              "value": 45,
+              "type": "number"
+            },
+            {
+              "id": "29843488-43f6-7213-4c1f-7a960662b681",
+              "name": "companyName",
+              "value": "Northwind Analytics",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fa535ffb-25e1-fd20-3416-52f9be21e06e",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Clean the form payload, reject spam/invalid leads, and compute a transparent rule-based score (0\u2013100).\nconst FREE = ['gmail.com','yahoo.com','hotmail.com','outlook.com','icloud.com','aol.com','proton.me','protonmail.com'];\nconst DISPOSABLE = ['mailinator.com','10minutemail.com','guerrillamail.com','tempmail.com','yopmail.com'];\nconst out = [];\nfor (const item of $('Lead Form Webhook').all()) {   // read the raw form post (Config replaced the item data)\n  const b = item.json.body || item.json;\n  const s = v => (v === undefined || v === null) ? '' : String(v).trim();\n  const email = s(b.email).toLowerCase();\n  const [first, ...rest] = s(b.name).split(/\\s+/);\n  const domain = email.includes('@') ? email.split('@')[1] : '';\n  const reasons = [];\n  if (!/^[^\\s@]+@[^\\s@]+\\.[a-z]{2,}$/.test(email)) reasons.push('invalid email');\n  if (DISPOSABLE.includes(domain)) reasons.push('disposable email domain');\n  if (s(b.website_hp)) reasons.push('honeypot field filled (bot)');\n  if (s(b.message).length < 10) reasons.push('message too short');\n  if (/(seo services|backlinks|crypto|casino|loan offer)/i.test(s(b.message))) reasons.push('spam keywords');\n\n  // ---- rule-based score (explainable) ----\n  let score = 0; const why = [];\n  const isFree = FREE.includes(domain);\n  if (!isFree && domain) { score += 20; why.push('+20 company email'); }\n  const title = s(b.job_title).toLowerCase();\n  if (/(founder|owner|ceo|cfo|coo|cto|chief|vp|vice president|director|head of|partner)/.test(title)) { score += 25; why.push('+25 decision-maker title'); }\n  else if (/(manager|lead|principal)/.test(title)) { score += 12; why.push('+12 manager title'); }\n  const size = { '1-10': 5, '11-50': 12, '51-200': 20, '201-1000': 25, '1000+': 25 }[s(b.company_size)] || 0;\n  if (size) { score += size; why.push(`+${size} company size ${s(b.company_size)}`); }\n  const budget = { 'under-1k': 0, '1k-5k': 10, '5k-20k': 20, '20k+': 30 }[s(b.budget)] || 0;\n  if (budget) { score += budget; why.push(`+${budget} budget ${s(b.budget)}`); }\n  if (s(b.timeline) === 'asap' || s(b.timeline) === 'this-month') { score += 10; why.push('+10 urgent timeline'); }\n  out.push({ json: {\n    email, firstName: first || '', lastName: rest.join(' '), company: s(b.company), jobTitle: s(b.job_title),\n    companySize: s(b.company_size), budget: s(b.budget), timeline: s(b.timeline), message: s(b.message).slice(0, 2000),\n    source: s(b.utm_source) || 'website', emailDomain: domain, isFreeEmail: isFree,\n    ruleScore: Math.min(100, score), ruleReasons: why, isValid: reasons.length === 0, rejectReasons: reasons,\n    receivedAt: new Date().toISOString(),\n  }});\n}\nreturn out;"
+      },
+      "id": "3b5dd6c1-05f2-d4fc-9cdb-336bdb5fb7ab",
+      "name": "Normalize & Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a7b62f09-2f9c-670e-b647-ca56c8a857a9",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3fa7c995-96f1-84db-0dd4-3be902c90feb",
+      "name": "Valid lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'rejected', reasons: $json.rejectReasons }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "b3d8211c-ca12-bc12-1814-769d671fd64b",
+      "name": "Respond: rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.openaiBaseUrl }}/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.openaiModel, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: 'You qualify inbound leads for ' + $('Config').first().json.companyName + ', a data analytics consultancy (BI dashboards, data pipelines, AI automation) for companies with 10\u20131000 staff. ' + 'Return ONLY JSON with keys: fit_score (0-100 integer: how well the lead matches our ideal customer and how clear the buying intent is), ' + 'intent (high|medium|low), use_case (short phrase), summary (one sentence for a sales rep), ' + 'reply_draft (2-3 friendly sentences replying to the lead, no prices, no promises), red_flags (array of short strings, e.g. student, job seeker, vendor pitch, vague request).' },{ role: 'user', content: JSON.stringify({ name: $json.firstName + ' ' + $json.lastName, company: $json.company, job_title: $json.jobTitle, company_size: $json.companySize, budget: $json.budget, timeline: $json.timeline, email_domain: $json.emailDomain, message: $json.message }) }] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "161632d4-4661-798b-c53c-8af89bbae34f",
+      "name": "AI Qualify (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "openaiCred01",
+          "name": "OpenAI API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Blend the rule score with the AI fit score, pick a tier, and prepare the CRM payload.\n// If the AI call failed, fall back to the rule score alone so no lead is ever lost.\nconst cfg = $('Config').first().json;\nconst leads = $('Normalize & Validate').all().filter(i => i.json.isValid);\nconst out = [];\n$input.all().forEach((item, idx) => {\n  const lead = leads[idx].json;\n  let ai = null, aiError = null;\n  try {\n    const content = item.json.choices?.[0]?.message?.content;\n    ai = content ? JSON.parse(content) : null;\n    if (!ai || typeof ai.fit_score !== 'number') throw new Error('missing fit_score');\n  } catch (e) { aiError = item.json.error?.message || e.message; ai = null; }\n  const score = ai ? Math.round(0.5 * lead.ruleScore + 0.5 * Math.max(0, Math.min(100, ai.fit_score))) : lead.ruleScore;\n  const flags = ai?.red_flags || [];\n  let tier = score >= cfg.hotThreshold ? 'Hot' : score >= cfg.warmThreshold ? 'Warm' : 'Nurture';\n  if (flags.some(f => /(student|job seeker|competitor|vendor pitch)/i.test(f))) tier = 'Nurture';\n  const lifecycle = { Hot: 'salesqualifiedlead', Warm: 'marketingqualifiedlead', Nurture: 'lead' }[tier];\n  out.push({ json: {\n    ...lead, finalScore: score, tier, aiUsed: !!ai, aiError,\n    aiSummary: ai?.summary || 'AI qualification unavailable \u2014 scored by rules only.',\n    aiUseCase: ai?.use_case || '', aiIntent: ai?.intent || '', aiReplyDraft: ai?.reply_draft || '', aiRedFlags: flags,\n    hubspotProperties: {\n      email: lead.email, firstname: lead.firstName, lastname: lead.lastName, company: lead.company,\n      jobtitle: lead.jobTitle, lifecyclestage: lifecycle, hs_lead_status: 'NEW', hubspot_owner_id: tier === 'Hot' ? cfg.hubspotOwnerId : '',\n      lead_score_ai: score, lead_tier: tier, ai_summary: (ai?.summary || '').slice(0, 500), lead_source_detail: lead.source,\n    },\n  }});\n});\nreturn out;"
+      },
+      "id": "594a230b-95f7-d66c-7548-26e8900a3b1b",
+      "name": "Score & Route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'received', reference: $json.email, next_step: $json.tier === 'Hot' ? 'Our team will contact you within 2 business hours.' : 'Thanks! We will be in touch shortly.' }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "77d130f7-b8e7-5a6d-5a09-b509415aa574",
+      "name": "Respond: accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.hubspotBaseUrl }}/crm/v3/objects/contacts/batch/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: [{ idProperty: 'email', id: $json.email, properties: $json.hubspotProperties }] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "f531c8cf-ed93-4114-b426-1a21662c584e",
+      "name": "Upsert HubSpot Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hubspotCred01",
+          "name": "HubSpot private app token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1fbaa69-cb7c-00f6-7842-50ed2dbc092b",
+                    "leftValue": "={{ $('Score & Route').item.json.tier }}",
+                    "rightValue": "Hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b70a709b-ccca-07ba-f54e-0e71a93d4823",
+                    "leftValue": "={{ $('Score & Route').item.json.tier }}",
+                    "rightValue": "Warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8255656b-3896-8d0d-b51b-976fbf969db9",
+                    "leftValue": "={{ $('Score & Route').item.json.tier }}",
+                    "rightValue": "Nurture",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Nurture"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7bcb384c-0891-3361-47eb-0f5df0d0abb8",
+      "name": "Route by Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1760,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: ':fire: Hot lead: ' + $('Score & Route').item.json.firstName + ' ' + $('Score & Route').item.json.lastName + ' (' + $('Score & Route').item.json.jobTitle + ', ' + $('Score & Route').item.json.company + ')', blocks: [ { type: 'section', text: { type: 'mrkdwn', text: '*:fire: Hot lead \u2014 score ' + $('Score & Route').item.json.finalScore + '/100*\\n*' + $('Score & Route').item.json.firstName + ' ' + $('Score & Route').item.json.lastName + '* \u00b7 ' + $('Score & Route').item.json.jobTitle + ' at *' + $('Score & Route').item.json.company + '*\\n' + $('Score & Route').item.json.aiSummary } }, { type: 'context', elements: [ { type: 'mrkdwn', text: 'Budget: ' + $('Score & Route').item.json.budget + ' \u00b7 Timeline: ' + $('Score & Route').item.json.timeline + ' \u00b7 ' + $('Score & Route').item.json.email + ' \u00b7 Follow-up task created in HubSpot (due in 2 hours)' } ] } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "65c0e6a8-44ea-7c0d-e3da-7e1bc951a5e6",
+      "name": "Slack: hot lead alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.hubspotBaseUrl }}/crm/v3/objects/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { hs_task_subject: 'Call hot lead: ' + $('Score & Route').item.json.firstName + ' ' + $('Score & Route').item.json.lastName + ' (' + $('Score & Route').item.json.company + ')', hs_task_body: $('Score & Route').item.json.aiSummary, hs_task_priority: 'HIGH', hs_task_status: 'NOT_STARTED', hs_task_type: 'CALL', hs_timestamp: new Date(Date.now() + 2*60*60*1000).toISOString(), hubspot_owner_id: $('Config').first().json.hubspotOwnerId }, associations: [{ to: { id: $('Upsert HubSpot Contact').item.json.results[0].id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 204 }] }] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "2258d350-ea07-0109-b1a1-bf8e43d3420e",
+      "name": "HubSpot: follow-up task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hubspotCred01",
+          "name": "HubSpot private app token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.slackReviewWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'Warm lead to review: ' + $('Score & Route').item.json.email, blocks: [ { type: 'section', text: { type: 'mrkdwn', text: '*Warm lead \u2014 score ' + $('Score & Route').item.json.finalScore + '/100*: ' + $('Score & Route').item.json.firstName + ' ' + $('Score & Route').item.json.lastName + ', ' + $('Score & Route').item.json.company + '\\n' + $('Score & Route').item.json.aiSummary } }, { type: 'section', text: { type: 'mrkdwn', text: '*Suggested reply (edit before sending):*\\n>' + $('Score & Route').item.json.aiReplyDraft } } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "34a40689-07ff-4ddd-6e96-1c7541f29c63",
+      "name": "Slack: review AI reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Config').first().json.hubspotBaseUrl }}/crm/v3/lists/{{ $('Config').first().json.hubspotNurtureListId }}/memberships/add",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify([ $('Upsert HubSpot Contact').item.json.results[0].id ]) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "29eee8b2-4484-6dad-028e-47aa599768b1",
+      "name": "HubSpot: add to nurture list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hubspotCred01",
+          "name": "HubSpot private app token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "content": "## 1 \u00b7 Capture & clean\nForm posts to the webhook. Email is normalised, bots and spam are rejected (422), and a transparent rule score is calculated.",
+        "height": 400,
+        "width": 700,
+        "color": 7
+      },
+      "id": "a2905a93-5e4e-a35f-514a-6711a6d8977c",
+      "name": "Sticky Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 \u00b7 AI qualification\nOpenAI returns a fit score, intent, one-line summary and a reply draft as JSON. If the call fails after 3 retries the lead is scored on rules alone \u2014 nothing is lost.",
+        "height": 380,
+        "width": 460,
+        "color": 5
+      },
+      "id": "9647327e-a8c2-2d07-50d0-9f8104bcfa9e",
+      "name": "Sticky Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        820,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 \u00b7 CRM & routing\nThe form gets an instant reply, the contact is upserted in HubSpot (deduped by email), then:\n- **Hot** \u2192 Slack alert + call task for the owner\n- **Warm** \u2192 AI reply draft sent to Slack for a human to approve\n- **Nurture** \u2192 added to the nurture list",
+        "height": 820,
+        "width": 1120,
+        "color": 4
+      },
+      "id": "0b71bb0e-ae6d-68e5-e907-11331733de15",
+      "name": "Sticky Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -220
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Form Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Validate": {
+      "main": [
+        [
+          {
+            "node": "Valid lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid lead?": {
+      "main": [
+        [
+          {
+            "node": "AI Qualify (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Qualify (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Score & Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score & Route": {
+      "main": [
+        [
+          {
+            "node": "Respond: accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond: accepted": {
+      "main": [
+        [
+          {
+            "node": "Upsert HubSpot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert HubSpot Contact": {
+      "main": [
+        [
+          {
+            "node": "Route by Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Tier": {
+      "main": [
+        [
+          {
+            "node": "Slack: hot lead alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: review AI reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HubSpot: add to nurture list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: hot lead alert": {
+      "main": [
+        [
+          {
+            "node": "HubSpot: follow-up task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [],
+  "id": "LeadPipeline0001"
+}

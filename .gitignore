@@ -1,0 +1,14 @@
+# local / generated
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+target/
+dbt_packages/
+logs/
+warehouse.duckdb*
+**/.pbi/localSettings.json
+**/.pbi/cache.abf
+wf.test.json
+test/requests.jsonl

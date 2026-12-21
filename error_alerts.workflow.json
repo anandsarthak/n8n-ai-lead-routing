@@ -1,0 +1,53 @@
+{
+  "name": "Lead Pipeline \u2014 Error Alerts",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6f1c1d0e-0000-4000-8000-000000000001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REPLACE/ME/ALERTS",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: ':rotating_light: Lead pipeline failed at node *' + $json.execution.lastNodeExecuted + '*: ' + $json.execution.error.message + '\\n<' + $json.execution.url + '|Open execution>' }) }}",
+        "options": {}
+      },
+      "id": "6f1c1d0e-0000-4000-8000-000000000002",
+      "name": "Slack: ops alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Slack: ops alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false,
+  "id": "LeadPipelineErr1"
+}

@@ -1,0 +1,66 @@
+[
+ {
+  "case": "hot",
+  "status": 202,
+  "seconds": 0.18,
+  "response": {
+   "status": "received",
+   "reference": "dana.whitfield@harborfreightlogistics.com",
+   "next_step": "Our team will contact you within 2 business hours."
+  }
+ },
+ {
+  "case": "warm",
+  "status": 202,
+  "seconds": 0.22,
+  "response": {
+   "status": "received",
+   "reference": "raj@brightlanedental.com",
+   "next_step": "Thanks! We will be in touch shortly."
+  }
+ },
+ {
+  "case": "nurture",
+  "status": 202,
+  "seconds": 0.13,
+  "response": {
+   "status": "received",
+   "reference": "alexkim2003@gmail.com",
+   "next_step": "Thanks! We will be in touch shortly."
+  }
+ },
+ {
+  "case": "invalid",
+  "status": 422,
+  "seconds": 0.11,
+  "response": {
+   "status": "rejected",
+   "reasons": [
+    "invalid email"
+   ]
+  }
+ },
+ {
+  "case": "bot",
+  "status": 422,
+  "seconds": 0.06,
+  "response": {
+   "status": "rejected",
+   "reasons": [
+    "disposable email domain",
+    "honeypot field filled (bot)",
+    "spam keywords"
+   ]
+  }
+ },
+ {
+  "case": "ai-down",
+  "status": 202,
+  "seconds": 4.13,
+  "response": {
+   "status": "received",
+   "reference": "morgan@aifail-co.com",
+   "next_step": "Our team will contact you within 2 business hours."
+  }
+ }
+]
