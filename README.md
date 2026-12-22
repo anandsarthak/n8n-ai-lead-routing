@@ -1,5 +1,7 @@
 # n8n AI Lead Qualification & HubSpot/Slack Routing
 
+By **Sarthak Anand**
+
 > **Sample project with synthetic data.** The company and all lead data are fictional.
 
 ![n8n AI Lead Qualification & HubSpot/Slack Routing](screenshots/n8n_editor.png)
@@ -51,3 +53,7 @@ Tested on n8n 2.50.16.
 This file holds **fake tokens for the local mock server only** (`test/mock_services.py`). It contains no real API keys. Use your own n8n credentials for real accounts.
 
 Full write-up: [Case_Study.pdf](Case_Study.pdf).
+
+## Copyright
+
+© 2026 Sarthak Anand. All rights reserved. Published for viewing only: please do not copy, reuse or present any part of it as your own. See [LICENSE](LICENSE).
